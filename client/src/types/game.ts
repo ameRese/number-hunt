@@ -59,7 +59,7 @@ export const DIFFICULTY_SETTINGS = {
   },
   expert: {
     label: 'げきむず',
-    itemCount: 45,
+    itemCount: 60,
     spawnRate: 800,
     targetChangeRate: 3000,
     scoreMultiplier: 5,

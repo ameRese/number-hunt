@@ -18,7 +18,7 @@ export function useSound() {
     }
   }, []);
 
-  const playTone = useCallback((frequency: number, type: OscillatorType, duration: number) => {
+  const playTone = useCallback((frequency: number, type: OscillatorType, duration: number, volumeScale: number = 1.0) => {
     if (settings.volume === 0) return;
     
     initAudioContext();
@@ -29,8 +29,8 @@ export function useSound() {
     osc.type = type;
     osc.frequency.setValueAtTime(frequency, ctx.currentTime);
     
-    // 音量調整 (0.0 - 0.5)
-    const volume = (settings.volume / 100) * 0.5;
+    // 音量調整 (0.0 - 0.5) * volumeScale
+    const volume = (settings.volume / 100) * 0.5 * volumeScale;
     
     gain.gain.setValueAtTime(volume, ctx.currentTime);
     gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + duration);
@@ -49,8 +49,8 @@ export function useSound() {
   }, [playTone]);
 
   const playWrong = useCallback(() => {
-    // ブブー（低めの矩形波）
-    playTone(150, 'sawtooth', 0.3);
+    // ブブー（低めの矩形波） - 音量を半分に
+    playTone(150, 'sawtooth', 0.3, 0.5);
   }, [playTone]);
 
   const playClick = useCallback(() => {

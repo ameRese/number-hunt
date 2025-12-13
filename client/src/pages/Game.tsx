@@ -411,7 +411,7 @@ export default function Game() {
                 </div>
               </div>
 
-              <div className="flex gap-4 justify-center">
+              <div className="flex gap-4 justify-center flex-col sm:flex-row">
                 <Button
                   size="lg"
                   onClick={handleRestart}

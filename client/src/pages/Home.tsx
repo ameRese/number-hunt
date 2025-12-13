@@ -103,7 +103,7 @@ export default function Home() {
                     </span>
                     <div className="flex items-center gap-1 text-xs text-muted-foreground">
                       <Trophy className="w-3 h-3" />
-                      <span>{getDailyHighScore(diff)}</span>
+                      <span>{getDailyHighScore(diff) || 0}</span>
                     </div>
                   </button>
                 ))}
