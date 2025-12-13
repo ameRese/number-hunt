@@ -17,6 +17,15 @@ const defaultSettings: GameSettings = {
 
 const GameContext = createContext<GameContextType | undefined>(undefined);
 
+// Helper to get local date string YYYY-MM-DD
+const getLocalDateString = () => {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
+
 export function GameProvider({ children }: { children: React.ReactNode }) {
   const [settings, setSettings] = useState<GameSettings>(() => {
     const saved = localStorage.getItem('gameSettings');
@@ -41,7 +50,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   };
 
   const saveHighScore = (score: number, difficulty: Difficulty) => {
-    const today = new Date().toISOString().split('T')[0];
+    const today = getLocalDateString();
     
     setHighScores(prev => {
       const existingIndex = prev.findIndex(
@@ -62,7 +71,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   };
 
   const getDailyHighScore = (difficulty: Difficulty) => {
-    const today = new Date().toISOString().split('T')[0];
+    const today = getLocalDateString();
     const record = highScores.find(
       h => h.date === today && h.difficulty === difficulty
     );

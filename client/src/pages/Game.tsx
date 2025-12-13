@@ -6,7 +6,6 @@ import { AnimatePresence, motion } from "framer-motion";
 import { ArrowLeft, Pause, Play, RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
-import { toast } from "sonner";
 
 // Helper to generate random number between min and max
 const random = (min: number, max: number) => Math.random() * (max - min) + min;
@@ -18,8 +17,6 @@ const checkOverlap = (item1: Partial<GameItem>, item2: Partial<GameItem>) => {
   // Convert percentage coordinates to approximate aspect ratio corrected distance
   // Assuming roughly 16:9 or similar landscape, but we want a safe buffer
   // x is vw, y is vh. 
-  // Let's treat 1vw approx equal to 1vh for collision simplicity, or normalize.
-  // Better: use a larger safety radius.
   
   const dx = item1.x - item2.x;
   const dy = (item1.y - item2.y) * (window.innerHeight / window.innerWidth); // Aspect ratio correction
@@ -28,8 +25,8 @@ const checkOverlap = (item1: Partial<GameItem>, item2: Partial<GameItem>) => {
   
   // Base size is roughly 8vw. We want to avoid overlap.
   // Distance should be at least item size + padding.
-  // Let's say 12vw is a safe distance for 8vw items.
-  return distance < 14; 
+  // Let's say 10vw is a safe distance for 8vw items to allow some density but avoid total overlap.
+  return distance < 10; 
 };
 
 export default function Game() {
@@ -64,7 +61,6 @@ export default function Game() {
     if (!isPlaying || isPaused || isGameOver) return;
 
     const now = Date.now();
-    const deltaTime = now - lastTimeRef.current;
     lastTimeRef.current = now;
 
     // Update Timer
@@ -133,20 +129,23 @@ export default function Game() {
 
     // 3. Position all items without overlap
     const allItems = [targetItem, ...distractors];
-    // Shuffle to randomize target position in the array (though rendering order matters less with z-index)
-    // Actually, we want to place them one by one to check overlap
     
     const positionedItems: GameItem[] = [];
     
     // Shuffle the order we try to place them so target isn't always first checked
     const itemsToPlace = allItems.sort(() => Math.random() - 0.5);
 
+    // Safe area margins (in percentage) to prevent items from being cut off or hidden by HUD
+    const MARGIN_X = 10; // Left/Right margin
+    const MARGIN_Y_TOP = 20; // Top margin (for HUD)
+    const MARGIN_Y_BOTTOM = 10; // Bottom margin
+
     for (const item of itemsToPlace) {
       let attempts = 0;
       let placed = false;
-      while (attempts < 200 && !placed) {
-        item.x = random(10, 90);
-        item.y = random(15, 85);
+      while (attempts < 500 && !placed) { // Increased attempts
+        item.x = random(MARGIN_X, 100 - MARGIN_X);
+        item.y = random(MARGIN_Y_TOP, 100 - MARGIN_Y_BOTTOM);
         
         const overlap = positionedItems.some(existing => checkOverlap(existing, item));
         if (!overlap) {
@@ -155,28 +154,48 @@ export default function Game() {
         }
         attempts++;
       }
-      // If we couldn't place it after 200 tries, we skip it (or could retry with smaller size)
-      // For now, skipping to avoid infinite loop, but with 200 tries it should fit unless count is huge
+      // If we couldn't place it, we skip it. 
+      // CRITICAL: If the skipped item was the TARGET, we must force place it or swap it.
+      if (!placed && item.isTarget) {
+        // Force place target by replacing a random existing item if necessary, or just place it on top (less bad than missing)
+        // Better strategy: Swap with the first placed item
+        if (positionedItems.length > 0) {
+            const swapIndex = Math.floor(Math.random() * positionedItems.length);
+            const swapItem = positionedItems[swapIndex];
+            item.x = swapItem.x;
+            item.y = swapItem.y;
+            positionedItems[swapIndex] = item; // Replace distractor with target
+        } else {
+            // Fallback if nothing placed (unlikely)
+            item.x = 50;
+            item.y = 50;
+            positionedItems.push(item);
+        }
+      }
+    }
+
+    // Double check: Ensure target is in the final list
+    const hasTarget = positionedItems.some(i => i.isTarget);
+    if (!hasTarget) {
+        // This should be covered by the logic above, but as a failsafe:
+        // Replace the last item with target
+        if (positionedItems.length > 0) {
+            const lastItem = positionedItems[positionedItems.length - 1];
+            targetItem.x = lastItem.x;
+            targetItem.y = lastItem.y;
+            positionedItems[positionedItems.length - 1] = targetItem;
+        } else {
+             targetItem.x = 50;
+             targetItem.y = 50;
+             positionedItems.push(targetItem);
+        }
     }
 
     setItems(positionedItems);
   };
 
   const getRandomColor = () => {
-    // Return a random color from a predefined palette that fits the theme
-    // Or just random HSL.
-    // Requirement: "Color should not identify the answer" -> All random or all same.
-    // Let's use a set of 5-6 distinct colors for variety, but applied randomly to all numbers.
-    const colors = [
-      "text-foreground", // White/Grey
-      "text-blue-400",
-      "text-purple-400",
-      "text-pink-400",
-      "text-emerald-400",
-      "text-amber-400",
-    ];
-    // Actually, we are using inline styles or classes.
-    // Let's just return a random hue for HSL to keep it simple and colorful like the reference image
+    // Return a random hue for HSL to keep it simple and colorful like the reference image
     // BUT consistent with the dark theme.
     // High brightness, high saturation to stand out against dark background.
     return `hsl(${random(0, 360)}, 80%, 70%)`;
