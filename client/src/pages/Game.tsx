@@ -2,6 +2,8 @@ import { Button } from "@/components/ui/button";
 import { useGame } from "@/contexts/GameContext";
 import { useSound } from "@/hooks/useSound";
 import { DIFFICULTY_SETTINGS, GameItem } from "@/types/game";
+import { GameLog, GameAnalysis } from "@/types/analysis";
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowLeft, Pause, Play, RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -43,11 +45,14 @@ export default function Game() {
   const [timeLeft, setTimeLeft] = useState(settings.timeLimit);
   const [targetNumber, setTargetNumber] = useState<number | null>(null);
   const [items, setItems] = useState<GameItem[]>([]);
+  const [gameLogs, setGameLogs] = useState<GameLog[]>([]);
+  const [analysis, setAnalysis] = useState<GameAnalysis | null>(null);
   
   // Refs for game loop
   const requestRef = useRef<number>(0);
   const startTimeRef = useRef<number>(0);
   const lastTimeRef = useRef<number>(0);
+  const targetSpawnTimeRef = useRef<number>(0);
 
   const difficultyConfig = DIFFICULTY_SETTINGS[settings.difficulty];
 
@@ -93,7 +98,8 @@ export default function Game() {
     // Determine target first
     const newTarget = targetVal ?? availableNumbers[Math.floor(Math.random() * availableNumbers.length)];
     setTargetNumber(newTarget);
-
+    targetSpawnTimeRef.current = Date.now();
+    
     // Generate items
     // Ensure exactly ONE item is the target
     // The rest are distractors (different numbers)
@@ -211,6 +217,8 @@ export default function Game() {
     setTimeLeft(settings.timeLimit);
     startTimeRef.current = Date.now();
     lastTimeRef.current = Date.now();
+    setGameLogs([]);
+    setAnalysis(null);
     generateItems();
   };
 
@@ -225,7 +233,42 @@ export default function Game() {
     setIsGameOver(true);
     stopGame();
     saveHighScore(scoreRef.current, settings.difficulty);
+    analyzeGame();
     playClick();
+  };
+
+  const analyzeGame = () => {
+    const correctLogs = gameLogs.filter(log => log.type === 'correct');
+    const wrongLogs = gameLogs.filter(log => log.type === 'wrong');
+    
+    const totalCorrect = correctLogs.length;
+    const totalWrong = wrongLogs.length;
+    const totalAttempts = totalCorrect + totalWrong;
+    
+    const accuracy = totalAttempts > 0 ? (totalCorrect / totalAttempts) * 100 : 0;
+    
+    const totalReactionTime = correctLogs.reduce((sum, log) => sum + log.reactionTime, 0);
+    const averageReactionTime = totalCorrect > 0 ? totalReactionTime / totalCorrect : 0;
+
+    // Generate score history for graph (downsample if too many points)
+    // We want to show score progression over time
+    const scoreHistory = gameLogs.map(log => ({
+      time: Math.round((log.timestamp - startTimeRef.current) / 1000),
+      score: log.score
+    }));
+    
+    // Add start point
+    scoreHistory.unshift({ time: 0, score: 0 });
+    // Add end point
+    scoreHistory.push({ time: settings.timeLimit, score: scoreRef.current });
+
+    setAnalysis({
+      totalCorrect,
+      totalWrong,
+      accuracy,
+      averageReactionTime,
+      scoreHistory
+    });
   };
 
   const handleItemClick = (item: GameItem) => {
@@ -234,9 +277,22 @@ export default function Game() {
     if (item.value === targetNumber) {
       // Correct
       playCorrect();
+      const now = Date.now();
+      const reactionTime = (now - targetSpawnTimeRef.current) / 1000;
+      
       setScore(prev => {
         const newScore = prev + difficultyConfig.scoreMultiplier;
         scoreRef.current = newScore;
+        
+        setGameLogs(prevLogs => [...prevLogs, {
+          timestamp: now,
+          type: 'correct',
+          targetValue: targetNumber!,
+          clickedValue: item.value,
+          reactionTime,
+          score: newScore
+        }]);
+        
         return newScore;
       });
       
@@ -247,9 +303,21 @@ export default function Game() {
     } else {
       // Wrong
       playWrong();
+      const now = Date.now();
+      
       setScore(prev => {
         const newScore = Math.max(0, prev - difficultyConfig.penalty);
         scoreRef.current = newScore;
+        
+        setGameLogs(prevLogs => [...prevLogs, {
+          timestamp: now,
+          type: 'wrong',
+          targetValue: targetNumber!,
+          clickedValue: item.value,
+          reactionTime: 0, // Not applicable for wrong clicks in this context
+          score: newScore
+        }]);
+        
         return newScore;
       });
     }
@@ -433,14 +501,67 @@ export default function Game() {
                 <p className="text-muted-foreground">ゲーム終了</p>
               </div>
               
-              <div className="py-8 space-y-2">
+              <div className="py-4 space-y-2">
                 <div className="text-sm text-muted-foreground uppercase tracking-widest">Final Score</div>
                 <div className="text-6xl font-bold text-primary drop-shadow-[0_0_30px_rgba(56,189,248,0.4)]">
                   {score}
                 </div>
               </div>
 
-              <div className="flex flex-col gap-4 justify-center w-full">
+              {analysis && (
+                <div className="grid grid-cols-2 gap-4 w-full text-left bg-black/20 p-4 rounded-xl">
+                  <div className="space-y-1">
+                    <div className="text-xs text-muted-foreground">正答率</div>
+                    <div className="text-xl font-bold flex items-baseline gap-2">
+                      {Math.round(analysis.accuracy)}%
+                      <span className="text-xs font-normal text-muted-foreground">
+                        (誤答 {analysis.totalWrong}回)
+                      </span>
+                    </div>
+                  </div>
+                  <div className="space-y-1">
+                    <div className="text-xs text-muted-foreground">平均反応速度</div>
+                    <div className="text-xl font-bold">
+                      {analysis.averageReactionTime.toFixed(2)}
+                      <span className="text-xs font-normal text-muted-foreground ml-1">秒</span>
+                    </div>
+                  </div>
+                  
+                  <div className="col-span-2 h-32 mt-2">
+                    <div className="text-xs text-muted-foreground mb-1">スコア推移（集中力の持続）</div>
+                    <ResponsiveContainer width="100%" height="100%">
+                      <LineChart data={analysis.scoreHistory}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.1)" />
+                        <XAxis 
+                          dataKey="time" 
+                          stroke="rgba(255,255,255,0.5)" 
+                          fontSize={10}
+                          tickFormatter={(val) => `${val}s`}
+                        />
+                        <YAxis 
+                          stroke="rgba(255,255,255,0.5)" 
+                          fontSize={10}
+                          width={30}
+                        />
+                        <Tooltip 
+                          contentStyle={{ backgroundColor: '#0f172a', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '8px' }}
+                          itemStyle={{ color: '#38bdf8' }}
+                          labelStyle={{ color: '#94a3b8' }}
+                        />
+                        <Line 
+                          type="monotone" 
+                          dataKey="score" 
+                          stroke="#38bdf8" 
+                          strokeWidth={2} 
+                          dot={false}
+                        />
+                      </LineChart>
+                    </ResponsiveContainer>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex flex-col gap-4 justify-center w-full pt-2">
                 <Button
                   size="lg"
                   onClick={handleRestart}
