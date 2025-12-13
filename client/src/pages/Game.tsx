@@ -45,7 +45,7 @@ export default function Game() {
   const [timeLeft, setTimeLeft] = useState(settings.timeLimit);
   const [targetNumber, setTargetNumber] = useState<number | null>(null);
   const [items, setItems] = useState<GameItem[]>([]);
-  const [gameLogs, setGameLogs] = useState<GameLog[]>([]);
+  const gameLogsRef = useRef<GameLog[]>([]);
   const [analysis, setAnalysis] = useState<GameAnalysis | null>(null);
   
   // Refs for game loop
@@ -217,7 +217,7 @@ export default function Game() {
     setTimeLeft(settings.timeLimit);
     startTimeRef.current = Date.now();
     lastTimeRef.current = Date.now();
-    setGameLogs([]);
+    gameLogsRef.current = [];
     setAnalysis(null);
     generateItems();
   };
@@ -238,8 +238,9 @@ export default function Game() {
   };
 
   const analyzeGame = () => {
-    const correctLogs = gameLogs.filter(log => log.type === 'correct');
-    const wrongLogs = gameLogs.filter(log => log.type === 'wrong');
+    const logs = gameLogsRef.current;
+    const correctLogs = logs.filter(log => log.type === 'correct');
+    const wrongLogs = logs.filter(log => log.type === 'wrong');
     
     const totalCorrect = correctLogs.length;
     const totalWrong = wrongLogs.length;
@@ -250,17 +251,15 @@ export default function Game() {
     const totalReactionTime = correctLogs.reduce((sum, log) => sum + log.reactionTime, 0);
     const averageReactionTime = totalCorrect > 0 ? totalReactionTime / totalCorrect : 0;
 
-    // Generate score history for graph (downsample if too many points)
-    // We want to show score progression over time
-    const scoreHistory = gameLogs.map(log => ({
+    // Generate reaction time history for graph
+    // Filter only correct answers for reaction time analysis
+    const scoreHistory = correctLogs.map(log => ({
       time: Math.round((log.timestamp - startTimeRef.current) / 1000),
-      score: log.score
+      score: parseFloat(log.reactionTime.toFixed(2)) // Use reaction time instead of score, keep key as 'score' to minimize changes
     }));
     
-    // Add start point
-    scoreHistory.unshift({ time: 0, score: 0 });
-    // Add end point
-    scoreHistory.push({ time: settings.timeLimit, score: scoreRef.current });
+    // Sort by time just in case
+    scoreHistory.sort((a, b) => a.time - b.time);
 
     setAnalysis({
       totalCorrect,
@@ -283,17 +282,16 @@ export default function Game() {
       setScore(prev => {
         const newScore = prev + difficultyConfig.scoreMultiplier;
         scoreRef.current = newScore;
-        
-        setGameLogs(prevLogs => [...prevLogs, {
-          timestamp: now,
-          type: 'correct',
-          targetValue: targetNumber!,
-          clickedValue: item.value,
-          reactionTime,
-          score: newScore
-        }]);
-        
         return newScore;
+      });
+
+      gameLogsRef.current.push({
+        timestamp: now,
+        type: 'correct',
+        targetValue: targetNumber!,
+        clickedValue: item.value,
+        reactionTime,
+        score: scoreRef.current
       });
       
       // Regenerate ALL items with a NEW target
@@ -308,17 +306,16 @@ export default function Game() {
       setScore(prev => {
         const newScore = Math.max(0, prev - difficultyConfig.penalty);
         scoreRef.current = newScore;
-        
-        setGameLogs(prevLogs => [...prevLogs, {
-          timestamp: now,
-          type: 'wrong',
-          targetValue: targetNumber!,
-          clickedValue: item.value,
-          reactionTime: 0, // Not applicable for wrong clicks in this context
-          score: newScore
-        }]);
-        
         return newScore;
+      });
+
+      gameLogsRef.current.push({
+        timestamp: now,
+        type: 'wrong',
+        targetValue: targetNumber!,
+        clickedValue: item.value,
+        reactionTime: 0,
+        score: scoreRef.current
       });
     }
   };
@@ -528,7 +525,7 @@ export default function Game() {
                   </div>
                   
                   <div className="col-span-2 h-32 mt-2">
-                    <div className="text-xs text-muted-foreground mb-1">スコア推移（集中力の持続）</div>
+                    <div className="text-xs text-muted-foreground mb-1">反応速度推移（集中力の持続）</div>
                     <ResponsiveContainer width="100%" height="100%">
                       <LineChart data={analysis.scoreHistory}>
                         <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.1)" />
@@ -537,23 +534,29 @@ export default function Game() {
                           stroke="rgba(255,255,255,0.5)" 
                           fontSize={10}
                           tickFormatter={(val) => `${val}s`}
+                          type="number"
+                          domain={[0, settings.timeLimit]}
                         />
                         <YAxis 
                           stroke="rgba(255,255,255,0.5)" 
                           fontSize={10}
                           width={30}
+                          label={{ value: '秒', angle: 0, position: 'insideLeft', fill: 'rgba(255,255,255,0.5)', fontSize: 10 }}
                         />
                         <Tooltip 
                           contentStyle={{ backgroundColor: '#0f172a', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '8px' }}
                           itemStyle={{ color: '#38bdf8' }}
                           labelStyle={{ color: '#94a3b8' }}
+                          formatter={(value: number) => [`${value}秒`, '反応速度']}
+                          labelFormatter={(label) => `${label}秒時点`}
                         />
                         <Line 
                           type="monotone" 
                           dataKey="score" 
                           stroke="#38bdf8" 
                           strokeWidth={2} 
-                          dot={false}
+                          dot={true}
+                          isAnimationActive={true}
                         />
                       </LineChart>
                     </ResponsiveContainer>
