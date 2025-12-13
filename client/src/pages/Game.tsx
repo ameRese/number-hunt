@@ -456,7 +456,7 @@ export default function Game() {
           >
             <div className="glass-panel p-8 rounded-2xl space-y-6 text-center max-w-sm w-full mx-4 border-white/10">
               <h2 className="text-3xl font-bold text-foreground">Paused</h2>
-              <div className="flex gap-4 justify-center">
+              <div className="flex flex-col gap-4 justify-center w-full">
                 <Button
                   size="lg"
                   onClick={handlePause}
