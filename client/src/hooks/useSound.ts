@@ -50,7 +50,7 @@ export function useSound() {
 
   const playWrong = useCallback(() => {
     // ブブー（低めの矩形波） - 音量を半分に
-    playTone(150, 'sawtooth', 0.3, 0.5);
+    playTone(150, 'sawtooth', 0.3, 0.2);
   }, [playTone]);
 
   const playClick = useCallback(() => {

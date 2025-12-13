@@ -39,6 +39,7 @@ export default function Game() {
   const [isPaused, setIsPaused] = useState(false);
   const [isGameOver, setIsGameOver] = useState(false);
   const [score, setScore] = useState(0);
+  const scoreRef = useRef(0); // Ref to access latest score in game loop
   const [timeLeft, setTimeLeft] = useState(settings.timeLimit);
   const [targetNumber, setTargetNumber] = useState<number | null>(null);
   const [items, setItems] = useState<GameItem[]>([]);
@@ -102,7 +103,7 @@ export default function Game() {
       id: Math.random().toString(36).substr(2, 9),
       value: newTarget,
       x: 0, y: 0, // Will set later
-      size: random(0.8, 1.5),
+      size: count > 30 ? random(0.6, 1.0) : random(0.8, 1.5),
       rotation: random(-20, 20),
       color: getRandomColor(),
       isTarget: true,
@@ -120,7 +121,7 @@ export default function Game() {
         id: Math.random().toString(36).substr(2, 9),
         value: val,
         x: 0, y: 0, // Will set later
-        size: random(0.8, 1.5),
+        size: count > 30 ? random(0.6, 1.0) : random(0.8, 1.5),
         rotation: random(-20, 20),
         color: getRandomColor(),
         isTarget: false,
@@ -206,6 +207,7 @@ export default function Game() {
     setIsPaused(false);
     setIsGameOver(false);
     setScore(0);
+    scoreRef.current = 0;
     setTimeLeft(settings.timeLimit);
     startTimeRef.current = Date.now();
     lastTimeRef.current = Date.now();
@@ -222,7 +224,7 @@ export default function Game() {
   const endGame = () => {
     setIsGameOver(true);
     stopGame();
-    saveHighScore(score, settings.difficulty);
+    saveHighScore(scoreRef.current, settings.difficulty);
     playClick();
   };
 
@@ -232,7 +234,11 @@ export default function Game() {
     if (item.value === targetNumber) {
       // Correct
       playCorrect();
-      setScore(prev => prev + difficultyConfig.scoreMultiplier);
+      setScore(prev => {
+        const newScore = prev + difficultyConfig.scoreMultiplier;
+        scoreRef.current = newScore;
+        return newScore;
+      });
       
       // Regenerate ALL items with a NEW target
       // This ensures the board refreshes and user has to search again
@@ -241,7 +247,11 @@ export default function Game() {
     } else {
       // Wrong
       playWrong();
-      setScore(prev => Math.max(0, prev - difficultyConfig.penalty));
+      setScore(prev => {
+        const newScore = Math.max(0, prev - difficultyConfig.penalty);
+        scoreRef.current = newScore;
+        return newScore;
+      });
     }
   };
 
