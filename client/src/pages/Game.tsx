@@ -137,9 +137,9 @@ export default function Game() {
     const itemsToPlace = allItems.sort(() => Math.random() - 0.5);
 
     // Safe area margins (in percentage) to prevent items from being cut off or hidden by HUD
-    const MARGIN_X = 10; // Left/Right margin
-    const MARGIN_Y_TOP = 20; // Top margin (for HUD)
-    const MARGIN_Y_BOTTOM = 10; // Bottom margin
+    const MARGIN_X = 5; // Left/Right margin (expanded)
+    const MARGIN_Y_TOP = 15; // Top margin (expanded)
+    const MARGIN_Y_BOTTOM = 5; // Bottom margin (expanded)
 
     for (const item of itemsToPlace) {
       let attempts = 0;
@@ -426,7 +426,7 @@ export default function Game() {
             <motion.div 
               initial={{ scale: 0.9, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
-              className="glass-panel p-8 rounded-2xl space-y-8 text-center max-w-sm w-full mx-4 border-white/10 shadow-2xl"
+              className="glass-panel p-8 rounded-2xl space-y-8 text-center max-w-sm w-full mx-4 border-white/10 shadow-2xl relative z-[100]"
             >
               <div className="space-y-2">
                 <h2 className="text-4xl font-bold text-foreground">Time Up!</h2>
