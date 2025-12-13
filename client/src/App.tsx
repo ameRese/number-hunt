@@ -5,8 +5,8 @@ import { Route, Switch } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import { GameProvider } from "./contexts/GameContext";
-import Home from "./pages/Home";
-import Game from "./pages/Game";
+import Home from "@/pages/Home";
+import Game from "@/pages/Game";
 
 function Router() {
   return (
