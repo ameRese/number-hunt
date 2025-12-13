@@ -138,7 +138,7 @@ export default function Game() {
 
     // Safe area margins (in percentage) to prevent items from being cut off or hidden by HUD
     const MARGIN_X = 5; // Left/Right margin (expanded)
-    const MARGIN_Y_TOP = 15; // Top margin (expanded)
+    const MARGIN_Y_TOP = 10; // Top margin (further expanded to use upper space)
     const MARGIN_Y_BOTTOM = 5; // Bottom margin (expanded)
 
     for (const item of itemsToPlace) {
@@ -440,7 +440,7 @@ export default function Game() {
                 </div>
               </div>
 
-              <div className="flex gap-4 justify-center flex-col sm:flex-row">
+              <div className="flex flex-col gap-4 justify-center w-full">
                 <Button
                   size="lg"
                   onClick={handleRestart}

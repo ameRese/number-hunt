@@ -184,7 +184,7 @@ export default function Home() {
 
         {/* Version Info */}
         <motion.div variants={itemVariants} className="text-center">
-          <span className="text-xs text-white/20 font-mono">v1.0.1</span>
+          <span className="text-xs text-white/20 font-mono">v1.0.2</span>
         </motion.div>
       </motion.div>
     </div>
