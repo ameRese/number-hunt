@@ -12,13 +12,24 @@ import { toast } from "sonner";
 const random = (min: number, max: number) => Math.random() * (max - min) + min;
 
 // Helper to check if two items overlap
-const checkOverlap = (item1: GameItem, item2: GameItem) => {
+const checkOverlap = (item1: Partial<GameItem>, item2: Partial<GameItem>) => {
+  if (item1.x === undefined || item1.y === undefined || item2.x === undefined || item2.y === undefined) return false;
+  
+  // Convert percentage coordinates to approximate aspect ratio corrected distance
+  // Assuming roughly 16:9 or similar landscape, but we want a safe buffer
+  // x is vw, y is vh. 
+  // Let's treat 1vw approx equal to 1vh for collision simplicity, or normalize.
+  // Better: use a larger safety radius.
+  
   const dx = item1.x - item2.x;
-  const dy = item1.y - item2.y;
+  const dy = (item1.y - item2.y) * (window.innerHeight / window.innerWidth); // Aspect ratio correction
+  
   const distance = Math.sqrt(dx * dx + dy * dy);
-  // Simple collision check assuming circular items
-  // Using 12% as base size unit for overlap check to prevent too much overlap
-  return distance < 12; 
+  
+  // Base size is roughly 8vw. We want to avoid overlap.
+  // Distance should be at least item size + padding.
+  // Let's say 12vw is a safe distance for 8vw items.
+  return distance < 14; 
 };
 
 export default function Game() {
@@ -39,8 +50,6 @@ export default function Game() {
   const requestRef = useRef<number>(0);
   const startTimeRef = useRef<number>(0);
   const lastTimeRef = useRef<number>(0);
-  const lastSpawnTimeRef = useRef<number>(0);
-  const lastTargetChangeTimeRef = useRef<number>(0);
 
   const difficultyConfig = DIFFICULTY_SETTINGS[settings.difficulty];
 
@@ -68,14 +77,8 @@ export default function Game() {
       return;
     }
 
-    // Target Change Logic
-    if (now - lastTargetChangeTimeRef.current > difficultyConfig.targetChangeRate) {
-      changeTarget();
-      lastTargetChangeTimeRef.current = now;
-    }
-
     requestRef.current = requestAnimationFrame(animate);
-  }, [isPlaying, isPaused, isGameOver, settings.timeLimit, difficultyConfig]);
+  }, [isPlaying, isPaused, isGameOver, settings.timeLimit]);
 
   useEffect(() => {
     if (isPlaying && !isPaused && !isGameOver) {
@@ -85,59 +88,98 @@ export default function Game() {
     return () => cancelAnimationFrame(requestRef.current);
   }, [isPlaying, isPaused, isGameOver, animate]);
 
-  const generateItems = () => {
+  const generateItems = (targetVal?: number) => {
     const newItems: GameItem[] = [];
     const count = difficultyConfig.itemCount;
     const availableNumbers = Array.from({ length: 30 }, (_, i) => i + 1);
 
-    // Adjust item count based on screen size (simple heuristic)
-    // On smaller screens, we might want slightly fewer items or smaller items
-    // For now, we rely on CSS/vw units for visual scaling
+    // Determine target first
+    const newTarget = targetVal ?? availableNumbers[Math.floor(Math.random() * availableNumbers.length)];
+    setTargetNumber(newTarget);
 
-    for (let i = 0; i < count; i++) {
-      let item: GameItem;
-      let attempts = 0;
-      do {
-        const value = availableNumbers[Math.floor(Math.random() * availableNumbers.length)];
-        // Size varies between 0.8 and 1.5
-        const size = random(0.8, 1.5);
-        
-        item = {
-          id: Math.random().toString(36).substr(2, 9),
-          value,
-          x: random(10, 90), // Keep away from edges
-          y: random(15, 85), // Keep away from HUD
-          size,
-          rotation: random(-20, 20),
-          color: `hsl(${random(0, 360)}, 70%, 60%)`, // Fallback color
-          isTarget: false,
-        };
-        attempts++;
-      } while (
-        attempts < 100 && 
-        newItems.some(existing => checkOverlap(existing, item))
-      );
-      
-      newItems.push(item);
-    }
-    setItems(newItems);
+    // Generate items
+    // Ensure exactly ONE item is the target
+    // The rest are distractors (different numbers)
     
-    // Set initial target
-    const randomItem = newItems[Math.floor(Math.random() * newItems.length)];
-    setTargetNumber(randomItem.value);
-    lastTargetChangeTimeRef.current = Date.now();
+    // 1. Create Target Item
+    const targetItem: GameItem = {
+      id: Math.random().toString(36).substr(2, 9),
+      value: newTarget,
+      x: 0, y: 0, // Will set later
+      size: random(0.8, 1.5),
+      rotation: random(-20, 20),
+      color: getRandomColor(),
+      isTarget: true,
+    };
+
+    // 2. Create Distractors
+    const distractors: GameItem[] = [];
+    for (let i = 0; i < count - 1; i++) {
+      let val;
+      do {
+        val = availableNumbers[Math.floor(Math.random() * availableNumbers.length)];
+      } while (val === newTarget); // Ensure distractor is not target
+
+      distractors.push({
+        id: Math.random().toString(36).substr(2, 9),
+        value: val,
+        x: 0, y: 0, // Will set later
+        size: random(0.8, 1.5),
+        rotation: random(-20, 20),
+        color: getRandomColor(),
+        isTarget: false,
+      });
+    }
+
+    // 3. Position all items without overlap
+    const allItems = [targetItem, ...distractors];
+    // Shuffle to randomize target position in the array (though rendering order matters less with z-index)
+    // Actually, we want to place them one by one to check overlap
+    
+    const positionedItems: GameItem[] = [];
+    
+    // Shuffle the order we try to place them so target isn't always first checked
+    const itemsToPlace = allItems.sort(() => Math.random() - 0.5);
+
+    for (const item of itemsToPlace) {
+      let attempts = 0;
+      let placed = false;
+      while (attempts < 200 && !placed) {
+        item.x = random(10, 90);
+        item.y = random(15, 85);
+        
+        const overlap = positionedItems.some(existing => checkOverlap(existing, item));
+        if (!overlap) {
+          positionedItems.push(item);
+          placed = true;
+        }
+        attempts++;
+      }
+      // If we couldn't place it after 200 tries, we skip it (or could retry with smaller size)
+      // For now, skipping to avoid infinite loop, but with 200 tries it should fit unless count is huge
+    }
+
+    setItems(positionedItems);
   };
 
-  const changeTarget = () => {
-    if (items.length === 0) return;
-    const randomItem = items[Math.floor(Math.random() * items.length)];
-    setTargetNumber(randomItem.value);
-    
-    toast("ターゲット変更！", {
-      position: "top-center",
-      duration: 1000,
-      className: "bg-primary text-primary-foreground font-bold",
-    });
+  const getRandomColor = () => {
+    // Return a random color from a predefined palette that fits the theme
+    // Or just random HSL.
+    // Requirement: "Color should not identify the answer" -> All random or all same.
+    // Let's use a set of 5-6 distinct colors for variety, but applied randomly to all numbers.
+    const colors = [
+      "text-foreground", // White/Grey
+      "text-blue-400",
+      "text-purple-400",
+      "text-pink-400",
+      "text-emerald-400",
+      "text-amber-400",
+    ];
+    // Actually, we are using inline styles or classes.
+    // Let's just return a random hue for HSL to keep it simple and colorful like the reference image
+    // BUT consistent with the dark theme.
+    // High brightness, high saturation to stand out against dark background.
+    return `hsl(${random(0, 360)}, 80%, 70%)`;
   };
 
   const startGame = () => {
@@ -148,7 +190,6 @@ export default function Game() {
     setTimeLeft(settings.timeLimit);
     startTimeRef.current = Date.now();
     lastTimeRef.current = Date.now();
-    lastTargetChangeTimeRef.current = Date.now();
     generateItems();
   };
 
@@ -163,7 +204,7 @@ export default function Game() {
     setIsGameOver(true);
     stopGame();
     saveHighScore(score, settings.difficulty);
-    playClick(); // Sound for game over
+    playClick();
   };
 
   const handleItemClick = (item: GameItem) => {
@@ -174,14 +215,10 @@ export default function Game() {
       playCorrect();
       setScore(prev => prev + difficultyConfig.scoreMultiplier);
       
-      // Respawn just this item to keep game dynamic
-      const newItem = { ...item, x: random(10, 90), y: random(15, 85), value: Math.floor(random(1, 30)) };
-      setItems(prev => prev.map(i => i.id === item.id ? newItem : i));
+      // Regenerate ALL items with a NEW target
+      // This ensures the board refreshes and user has to search again
+      generateItems(); 
       
-      // Chance to change target on success
-      if (Math.random() > 0.7) {
-        changeTarget();
-      }
     } else {
       // Wrong
       playWrong();
@@ -192,7 +229,6 @@ export default function Game() {
   const handlePause = () => {
     playClick();
     if (isPaused) {
-      // Resuming: adjust start time to account for pause
       const now = Date.now();
       const pauseDuration = now - lastTimeRef.current;
       startTimeRef.current += pauseDuration;
@@ -280,7 +316,7 @@ export default function Game() {
 
       {/* Game Area */}
       <div className="absolute inset-0 z-0">
-        <AnimatePresence>
+        <AnimatePresence mode="popLayout">
           {items.map((item) => (
             <motion.button
               key={item.id}
@@ -294,19 +330,19 @@ export default function Game() {
               }}
               exit={{ scale: 0, opacity: 0 }}
               whileTap={{ scale: item.size * 0.9 }}
-              onPointerDown={() => handleItemClick(item)} // Use onPointerDown for faster response
+              onPointerDown={() => handleItemClick(item)}
               className={`
                 absolute transform -translate-x-1/2 -translate-y-1/2
                 font-bold select-none cursor-pointer
                 transition-all duration-200
-                ${item.value === targetNumber 
-                  ? 'text-primary drop-shadow-[0_0_15px_rgba(56,189,248,0.5)] hover:drop-shadow-[0_0_25px_rgba(56,189,248,0.8)]' 
-                  : 'text-foreground/80 hover:text-foreground'}
+                hover:brightness-125
               `}
               style={{
-                fontSize: 'min(8vw, 8vh)', // Responsive font size
+                fontSize: 'min(8vw, 8vh)',
                 zIndex: Math.floor(item.size * 10),
-                touchAction: 'none', // Prevent default touch actions
+                touchAction: 'none',
+                color: item.color, // Random color for everyone
+                textShadow: '0 4px 12px rgba(0,0,0,0.5)' // Better visibility
               }}
             >
               {item.value}
