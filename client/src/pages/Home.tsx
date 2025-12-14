@@ -66,7 +66,7 @@ export default function Home() {
         {/* Header */}
         <motion.div variants={itemVariants} className="text-center space-y-2">
           <h1 className="text-4xl md:text-5xl font-bold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-primary to-accent">
-            Attention Rehab
+            Number Hunt
           </h1>
           <p className="text-muted-foreground text-lg">
             注意機能リハビリテーション
@@ -184,7 +184,7 @@ export default function Home() {
 
         {/* Version Info */}
         <motion.div variants={itemVariants} className="text-center">
-          <span className="text-xs text-white/20 font-mono">v1.0.2</span>
+          <span className="text-xs text-white/20 font-mono">v1.1.0</span>
         </motion.div>
       </motion.div>
     </div>

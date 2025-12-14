@@ -16,9 +16,9 @@ const plugins = [
     registerType: 'autoUpdate',
     includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'mask-icon.svg'],
     manifest: {
-      name: '注意障害リハビリゲーム',
-      short_name: 'リハビリゲーム',
-      description: '注意障害のリハビリテーション用ゲームアプリ',
+      name: 'Number Hunt',
+      short_name: 'Number Hunt',
+      description: '様々なサイズ・配置の数字群から、お題の数字を探してタップ。視覚的注意と探索能力のトレーニング。',
       theme_color: '#0f172a',
       background_color: '#0f172a',
       display: 'standalone',
